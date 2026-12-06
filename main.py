@@ -2,15 +2,30 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 import joblib
 import re
+from pathlib import Path
 from urllib.parse import urlparse
 
 app = FastAPI(title="Malicious Email Scorer API", version="2.0")
 
+BASE_DIR = Path(__file__).resolve().parent
+VECTORIZER_PATH = BASE_DIR / "vectorizer.pkl"
+MODEL_PATH = BASE_DIR / "phishing_model.pkl"
+
+# Risk levels for the final 0-100 score, chosen from the evaluation on the 20% test split:
+#   score <  SUSPICIOUS_THRESHOLD                        -> "safe"
+#   SUSPICIOUS_THRESHOLD <= score < PHISHING_THRESHOLD   -> "suspicious"
+#   score >= PHISHING_THRESHOLD                          -> "phishing"
+SUSPICIOUS_THRESHOLD = 50.0
+PHISHING_THRESHOLD = 70.0
+
 try:
-    vectorizer = joblib.load("vectorizer.pkl")
-    model = joblib.load("phishing_model.pkl")
+    vectorizer = joblib.load(VECTORIZER_PATH)
+    model = joblib.load(MODEL_PATH)
 except Exception as e:
-    print(f"Error loading model files: {e}")
+    raise RuntimeError(
+        f"Could not load model files from {BASE_DIR}. "
+        f"Run 'python train_phishing_model.py' first. Original error: {e}"
+    ) from e
 
 class EmailRequest(BaseModel):
     content: str
@@ -43,6 +58,13 @@ def check_malicious_links(text: str) -> int:
             
     return min(risk_score, 60)
 
+def get_risk_level(score: float) -> str:
+    if score >= PHISHING_THRESHOLD:
+        return "phishing"
+    if score >= SUSPICIOUS_THRESHOLD:
+        return "suspicious"
+    return "safe"
+
 @app.post("/predict")
 def predict_email(email: EmailRequest):
     text = email.content
@@ -55,16 +77,19 @@ def predict_email(email: EmailRequest):
     nlp_score = probabilities[1] * 100 
     
     link_score = check_malicious_links(text)
-    final_score = min(round(nlp_score + link_score, 2), 100.0)
-    
-    is_phishing = final_score > 50.0
+    final_score = float(min(round(nlp_score + link_score, 2), 100.0))
+
+    risk_level = get_risk_level(final_score)
+    # Kept for compatibility: true only for the "phishing" level.
+    is_phishing = risk_level == "phishing"
 
     return {
         "email_preview": text[:50] + "...",
         "phishing_probability": final_score,
         "is_phishing": is_phishing,
+        "risk_level": risk_level,
         "details": {
-            "nlp_model_score": round(nlp_score, 2),
+            "nlp_model_score": float(round(nlp_score, 2)),
             "link_threat_score": link_score
         }
     }
