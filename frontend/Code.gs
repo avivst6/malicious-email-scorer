@@ -55,7 +55,13 @@ function buildAddOn(e) {
       }
     } else {
       var result = JSON.parse(text);
-      var verdict = result.is_phishing ? "⚠️ Likely phishing" : "✅ Looks safe";
+      var verdicts = {
+        "safe": "🟢 Safe",
+        "suspicious": "🟡 Suspicious – be careful",
+        "phishing": "🔴 Likely phishing"
+      };
+      var level = result.risk_level || (result.is_phishing ? "phishing" : "safe");
+      var verdict = verdicts[level] || level;
       lines.push("<b>Score:</b> " + result.phishing_probability + " / 100");
       lines.push("<b>Verdict:</b> " + verdict);
       lines.push("<b>Details:</b><br>" +

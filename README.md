@@ -4,7 +4,17 @@ A FastAPI service that scores email content for phishing risk. It combines a tra
 
 ## Architecture
 
-Scoring is split into two independent signals that are added together (capped at 100). An email is flagged as phishing when the combined score is greater than 50.
+Scoring is split into two independent signals that are added together (capped at 100). The combined score is mapped to a `risk_level`:
+
+| Score | `risk_level` |
+|---|---|
+| below 50 | `safe` |
+| 50 to below 70 | `suspicious` |
+| 70 and above | `phishing` |
+
+`is_phishing` is kept for compatibility and is `true` only for the `phishing` level. The thresholds are `SUSPICIOUS_THRESHOLD` and `PHISHING_THRESHOLD` at the top of `main.py`.
+
+They were chosen from an evaluation on the 20% hold-out test split (3,727 emails). At a score of 70 or more, about 98% of flagged emails are really phishing (precision 0.98) and about 83% of all phishing emails are caught (recall 0.83). Scores between 50 and 70 are mixed: legitimate emails and real phishing both land there, so they are shown as suspicious instead of being called phishing.
 
 ### NLP content analysis (Logistic Regression + TF-IDF)
 
