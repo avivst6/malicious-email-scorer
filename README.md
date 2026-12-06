@@ -43,6 +43,26 @@ uvicorn main:app --reload
 
 Then send email text to `POST /predict` as JSON: `{ "content": "..." }`.
 
+The model files are loaded from the same folder as `main.py`, so the server can be started from any directory. If `vectorizer.pkl` or `phishing_model.pkl` is missing, the server refuses to start and tells you to run `python train_phishing_model.py`.
+
+## Running tests
+
+```powershell
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+The tests need the trained `.pkl` files and are skipped if they are missing.
+
+## Gmail add-on
+
+The add-on in `frontend/` runs on Google's servers, so the API must be reachable from the internet:
+
+1. Start the server: `uvicorn main:app`
+2. Expose it: `ngrok http 8000`
+3. Set `SERVER_BASE_URL` at the top of `frontend/Code.gs` to the ngrok URL.
+4. Paste `Code.gs` and `appsscript.json` into the Apps Script editor and install the add-on through a test deployment.
+
 ## Future Enhancements
 
 - **VirusTotal API integration** — replace or complement the static URL heuristics with real-time link threat scanning. Each extracted URL would be submitted to VirusTotal so reputation, malware detections, and newly registered domains can raise the link-threat score instead of relying only on regex patterns.

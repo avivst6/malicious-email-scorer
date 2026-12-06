@@ -2,15 +2,23 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 import joblib
 import re
+from pathlib import Path
 from urllib.parse import urlparse
 
 app = FastAPI(title="Malicious Email Scorer API", version="2.0")
 
+BASE_DIR = Path(__file__).resolve().parent
+VECTORIZER_PATH = BASE_DIR / "vectorizer.pkl"
+MODEL_PATH = BASE_DIR / "phishing_model.pkl"
+
 try:
-    vectorizer = joblib.load("vectorizer.pkl")
-    model = joblib.load("phishing_model.pkl")
+    vectorizer = joblib.load(VECTORIZER_PATH)
+    model = joblib.load(MODEL_PATH)
 except Exception as e:
-    print(f"Error loading model files: {e}")
+    raise RuntimeError(
+        f"Could not load model files from {BASE_DIR}. "
+        f"Run 'python train_phishing_model.py' first. Original error: {e}"
+    ) from e
 
 class EmailRequest(BaseModel):
     content: str
@@ -55,16 +63,17 @@ def predict_email(email: EmailRequest):
     nlp_score = probabilities[1] * 100 
     
     link_score = check_malicious_links(text)
-    final_score = min(round(nlp_score + link_score, 2), 100.0)
-    
-    is_phishing = final_score > 50.0
+    final_score = float(min(round(nlp_score + link_score, 2), 100.0))
+
+    # bool() converts numpy.bool to a plain Python bool so FastAPI can serialize it.
+    is_phishing = bool(final_score > 50.0)
 
     return {
         "email_preview": text[:50] + "...",
         "phishing_probability": final_score,
         "is_phishing": is_phishing,
         "details": {
-            "nlp_model_score": round(nlp_score, 2),
+            "nlp_model_score": float(round(nlp_score, 2)),
             "link_threat_score": link_score
         }
     }
